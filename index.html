@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Quantum Potential Step Simulation</title>
+    <style>
+        body { 
+            background-color: #0e1117; 
+            color: white; 
+            font-family: Arial, sans-serif; 
+            text-align: center; 
+            margin: 0; 
+            padding: 20px;
+        }
+        .container {
+            position: relative;
+            display: inline-block;
+        }
+        canvas { 
+            background-color: #000; 
+            border: 1px solid #333; 
+            border-radius: 8px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.5);
+            margin-top: 10px;
+        }
+        .info-box {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(20, 20, 20, 0.85);
+            padding: 15px;
+            border: 1px solid #555;
+            border-radius: 8px;
+            text-align: left;
+            font-size: 0.95em;
+            pointer-events: none;
+            box-shadow: 2px 2px 10px rgba(0,0,0,0.5);
+        }
+        .controls { 
+            margin-top: 20px; 
+            background: #1e1e1e;
+            padding: 15px;
+            border-radius: 8px;
+            display: inline-block;
+        }
+        input[type="range"] { vertical-align: middle; }
+        .teal { color: #00FFCC; font-weight: bold;}
+        .pink { color: #FF3366; font-weight: bold;}
+        .gray { color: #aaaaaa; }
+        .highlight { color: #FFD700; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <h2>Quantum Potential Step Simulation</h2>
+    
+    <div class="container">
+        <canvas id="simCanvas" width="900" height="450"></canvas>
+        
+        <!-- Legend and Info Box -->
+        <div class="info-box" id="infoBox">
+            <h3 style="margin-top:0; border-bottom: 1px solid #555; padding-bottom: 5px;">Legend & Info</h3>
+            <span class="teal">── Real[ψ(x,t)]</span>: Wave Amplitude<br>
+            <span class="pink">── |ψ(x,t)|²</span>: Probability Density<br>
+            <span class="gray">██ Region II</span>: Potential Barrier V₀<br>
+            <br>
+            <b>Physical State:</b> <br>
+            <span id="status_text" class="highlight">Loading...</span><br>
+        </div>
+    </div>
+
+    <div class="controls">
+        <label>Particle Energy (E): <input type="range" id="E_slider" min="0.1" max="10" step="0.1" value="6.0"></label>
+        <span id="E_val" style="display:inline-block; width: 30px;">6.0</span> &nbsp; | &nbsp;
+        <label>Step Height (V₀): <input type="range" id="V0_slider" min="0" max="10" step="0.1" value="5.0"></label>
+        <span id="V0_val" style="display:inline-block; width: 30px;">5.0</span>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+        const statusText = document.getElementById('status_text');
+        let E = 6.0;
+        let V0 = 5.0;
+        let t = 0;
+
+        document.getElementById('E_slider').oninput = function() { 
+            E = parseFloat(this.value); 
+            document.getElementById('E_val').innerText = E.toFixed(1); 
+        };
+        document.getElementById('V0_slider').oninput = function() { 
+            V0 = parseFloat(this.value); 
+            document.getElementById('V0_val').innerText = V0.toFixed(1); 
+        };
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            const midY = canvas.height / 2;
+            const midX = canvas.width / 2;
+            const scaleX = 40;
+            const scaleY = 30;
+
+            // 1. Draw Potential Step (Region II)
+            ctx.fillStyle = "rgba(100, 100, 100, 0.3)";
+            ctx.fillRect(midX, midY - V0 * scaleY, midX, canvas.height);
+
+            // 2. Draw X and Y Axes
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.5)";
+            ctx.lineWidth = 1;
+            ctx.setLineDash([5, 5]); // Dashed lines for axes
+            ctx.beginPath();
+            // X-axis
+            ctx.moveTo(0, midY);
+            ctx.lineTo(canvas.width, midY);
+            // Y-axis (at x=0)
+            ctx.moveTo(midX, 0);
+            ctx.lineTo(midX, canvas.height);
+            ctx.stroke();
+            ctx.setLineDash([]); // Reset line dash
+
+            // 3. Draw Axis Labels
+            ctx.fillStyle = "rgba(255, 255, 255, 0.8)";
+            ctx.font = "14px Arial";
+            ctx.fillText("Position (x)", canvas.width - 90, midY + 20);
+            ctx.fillText("x = 0", midX + 10, canvas.height - 20);
+            
+            ctx.save();
+            ctx.translate(midX, midY);
+            ctx.rotate(-Math.PI / 2);
+            ctx.fillText("Amplitude / Energy", 20, -10);
+            ctx.restore();
+            
+            // Update Info Box Status
+            if (E > V0) {
+                statusText.innerText = "E > V₀ : Scattering\n(Partial Reflection & Transmission)";
+            } else {
+                statusText.innerText = "E < V₀ : Total Reflection\n(Evanescent Wave in Region II)";
+            }
+
+            // 4. Physics Calculations
+            const k1 = Math.sqrt(E);
+            const omega = E; 
+            
+            let k2_r = 0, k2_i = 0, R_r = 0, R_i = 0, T_r = 0, T_i = 0;
+
+            if (E > V0) {
+                k2_r = Math.sqrt(E - V0);
+                R_r = (k1 - k2_r) / (k1 + k2_r);
+                T_r = (2 * k1) / (k1 + k2_r);
+            } else {
+                k2_i = Math.sqrt(V0 - E);
+                const denom = k1 * k1 + k2_i * k2_i;
+                R_r = (k1 * k1 - k2_i * k2_i) / denom;
+                R_i = (-2 * k1 * k2_i) / denom;
+                T_r = (2 * k1 * k1) / denom;
+                T_i = (-2 * k1 * k2_i) / denom;
+            }
+
+            ctx.beginPath(); 
+            let probPath = new Path2D(); 
+
+            for (let px = 0; px < canvas.width; px++) {
+                let x = (px - midX) / scaleX; 
+                let psi_r = 0, psi_i = 0;
+
+                if (x < 0) {
+                    let phase_inc = k1 * x - omega * t;
+                    let phase_ref = -k1 * x - omega * t;
+                    
+                    let inc_r = Math.cos(phase_inc);
+                    let inc_i = Math.sin(phase_inc);
+                    
+                    let ref_r = R_r * Math.cos(phase_ref) - R_i * Math.sin(phase_ref);
+                    let ref_i = R_r * Math.sin(phase_ref) + R_i * Math.cos(phase_ref);
+                    
+                    psi_r = inc_r + ref_r;
+                    psi_i = inc_i + ref_i;
+                } else {
+                    if (E > V0) {
+                        let phase_trans = k2_r * x - omega * t;
+                        psi_r = T_r * Math.cos(phase_trans) - T_i * Math.sin(phase_trans);
+                        psi_i = T_r * Math.sin(phase_trans) + T_i * Math.cos(phase_trans);
+                    } else {
+                        let decay = Math.exp(-k2_i * x);
+                        let phase_trans = -omega * t;
+                        psi_r = decay * (T_r * Math.cos(phase_trans) - T_i * Math.sin(phase_trans));
+                        psi_i = decay * (T_r * Math.sin(phase_trans) + T_i * Math.cos(phase_trans));
+                    }
+                }
+
+                let prob = psi_r * psi_r + psi_i * psi_i;
+
+                let py_real = midY - psi_r * scaleY * 1.5;
+                let py_prob = midY - prob * scaleY * 1.5;
+
+                if (px === 0) {
+                    ctx.moveTo(px, py_real);
+                    probPath.moveTo(px, py_prob);
+                } else {
+                    ctx.lineTo(px, py_real);
+                    probPath.lineTo(px, py_prob);
+                }
+            }
+
+            // Stroke Real Part (Teal)
+            ctx.strokeStyle = "#00FFCC";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Stroke Probability Density (Pink)
+            ctx.strokeStyle = "#FF3366";
+            ctx.lineWidth = 3;
+            ctx.stroke(probPath);
+
+            t += 0.05;
+            requestAnimationFrame(draw);
+        }
+        draw();
+    </script>
+</body>
+</html>
